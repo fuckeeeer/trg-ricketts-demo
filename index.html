@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TRG Ricketts Demo — демо-помощник анализа ТРГ</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%232563eb'/%3E%3Ccircle cx='8' cy='8' r='1.7' fill='%23fff'/%3E%3Ccircle cx='16' cy='7' r='1.5' fill='%23fff'/%3E%3Ccircle cx='12' cy='14' r='2' fill='%23fff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="app">
+    <!-- Верхняя панель -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M4 19V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1Z"/>
+            <circle cx="9" cy="9" r="1.6"/>
+            <circle cx="15" cy="8" r="1.4"/>
+            <circle cx="12" cy="14" r="1.8"/>
+            <path d="M9 9 12 14l3-6M6 17l3-2M18 17l-3-2"/>
+          </svg>
+        </div>
+        <div>
+          <h1>TRG Ricketts <span class="badge">демо</span></h1>
+          <p class="subtitle">Цефалометрический помощник: разметка ТРГ, расчёт показателей по Ricketts, заключение</p>
+        </div>
+      </div>
+      <div class="topbar-actions">
+        <label class="btn btn-ghost file-btn" title="Загрузить снимок ТРГ (JPG, PNG, WebP)">
+          <input type="file" id="imageInput" accept="image/png,image/jpeg,image/webp,image/bmp">
+          Загрузить снимок
+        </label>
+        <button class="btn btn-ghost" id="loadProjectBtn" title="Загрузить сохранённую разметку (JSON)">Открыть разметку</button>
+        <input type="file" id="projectInput" accept="application/json,.json" hidden>
+        <button class="btn btn-ghost" id="saveProjectBtn" title="Сохранить снимок и разметку в JSON" disabled>Сохранить разметку</button>
+        <button class="btn btn-primary" id="reportBtn" title="Открыть отчёт для печати или сохранения в PDF" disabled>Отчёт / PDF</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <!-- Левая колонка: инструменты и точки -->
+      <aside class="panel left-panel">
+        <section class="panel-section">
+          <h2>Инструменты</h2>
+          <div class="tool-row">
+            <button class="btn btn-sm" id="fitBtn" title="Поместить изображение целиком" disabled>По размеру</button>
+            <button class="btn btn-sm" id="zoomOutBtn" title="Уменьшить">−</button>
+            <button class="btn btn-sm" id="zoomInBtn" title="Увеличить">+</button>
+            <span class="zoom-label" id="zoomLabel">100%</span>
+          </div>
+          <div class="toggle-row">
+            <label class="checkbox"><input type="checkbox" id="showLinesToggle" checked> <span>Показывать линии измерений</span></label>
+            <label class="checkbox"><input type="checkbox" id="showLabelsToggle" checked> <span>Подписи точек</span></label>
+          </div>
+          <button class="btn btn-sm btn-wide danger-ghost" id="clearPointsBtn" disabled>Сбросить все точки</button>
+        </section>
+
+        <section class="panel-section">
+          <div class="section-head">
+            <h2>Масштаб (мм)</h2>
+            <span class="status-pill" id="scaleStatus">не задан</span>
+          </div>
+          <p class="hint" id="calibrationHint">Для линейных измерений (выпуклость, положение резца и моляра) нужна калибровка: задайте расстояние между двумя точками на снимке в миллиметрах.</p>
+          <button class="btn btn-sm btn-wide" id="calibrateBtn">Калибровать по отрезку</button>
+          <div class="calibration-box" id="calibrationBox" hidden>
+            <p class="hint" id="calibrationProgress">Кликните на снимке первую точку отрезка.</p>
+            <div class="inline-form" id="calibrationApplyRow" hidden>
+              <label for="calibrationMm">Реальное расстояние, мм</label>
+              <div class="inline-group">
+                <input type="number" id="calibrationMm" min="0.1" step="0.1" value="10">
+                <button class="btn btn-sm btn-primary" id="calibrationApplyBtn">Применить</button>
+                <button class="btn btn-sm" id="calibrationCancelBtn">Отмена</button>
+              </div>
+            </div>
+            <button class="btn btn-sm btn-link" id="calibrationCancelLink" hidden>Отменить калибровку</button>
+          </div>
+          <div class="manual-scale">
+            <label for="manualPxPerMm">Или вручную: 1 мм =</label>
+            <div class="inline-group">
+              <input type="number" id="manualPxPerMm" min="0.01" step="0.01" placeholder="например, 5.2">
+              <span class="unit-inline">px</span>
+              <button class="btn btn-sm" id="manualScaleApplyBtn">OK</button>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel-section landmarks-section">
+          <div class="section-head">
+            <h2>Точки Ricketts</h2>
+            <span class="counter" id="placedCounter">0 / 17</span>
+          </div>
+          <p class="hint">Выберите точку в списке, затем кликните по снимку. Точки можно перетаскивать. Активную точку можно двигать стрелками клавиатуры (Shift — быстрее).</p>
+          <div id="activePointHint" class="active-hint" hidden></div>
+          <ul class="landmark-list" id="landmarkList"></ul>
+        </section>
+      </aside>
+
+      <!-- Центр: холст -->
+      <main class="canvas-column">
+        <div class="canvas-wrap" id="canvasWrap">
+          <canvas id="canvas" aria-label="Снимок ТРГ с точками"></canvas>
+          <div class="canvas-empty" id="emptyState">
+            <div class="empty-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 16V4m0 0L8 8m4-4 4 4"/>
+                <path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>
+              </svg>
+            </div>
+            <h3>Загрузите боковой снимок ТРГ</h3>
+            <p>JPG, PNG или WebP. Изображение обрабатывается локально в браузере и никуда не отправляется.</p>
+            <label class="btn btn-primary file-btn">
+              <input type="file" id="emptyImageInput" accept="image/png,image/jpeg,image/webp,image/bmp">
+              Выбрать файл
+            </label>
+          </div>
+          <div class="canvas-overlay-hint" id="canvasHint" hidden></div>
+          <div class="image-meta" id="imageMeta" hidden></div>
+        </div>
+        <div class="canvas-footer">
+          <span>Колесо мыши — масштаб · Перетаскивание средней кнопкой или ПКМ — панорама · Клик по точке — выбор/перетаскивание</span>
+        </div>
+      </main>
+
+      <!-- Правая колонка: результаты -->
+      <aside class="panel right-panel">
+        <section class="panel-section">
+          <div class="section-head">
+            <h2>Показатели Ricketts</h2>
+            <button class="btn btn-xs btn-link" id="recalcBtn" title="Пересчитать">↻</button>
+          </div>
+          <div id="calibrationWarning" class="notice warning" hidden>
+            Линейные показатели в мм не рассчитаны: задайте масштаб в блоке «Масштаб (мм)».
+          </div>
+          <div class="results-wrap">
+            <table class="results-table" id="resultsTable">
+              <thead>
+                <tr>
+                  <th>Показатель</th>
+                  <th>Значение</th>
+                  <th>Норма</th>
+                  <th>Оценка</th>
+                </tr>
+              </thead>
+              <tbody id="resultsBody"></tbody>
+            </table>
+          </div>
+          <div class="legend">
+            <span><i class="dot normal"></i> в норме</span>
+            <span><i class="dot low"></i> ниже нормы</span>
+            <span><i class="dot high"></i> выше нормы</span>
+            <span><i class="dot unknown"></i> не рассчитано</span>
+          </div>
+        </section>
+
+        <section class="panel-section conclusion-section">
+          <div class="section-head">
+            <h2>Заключение</h2>
+            <button class="btn btn-xs btn-link" id="copyConclusionBtn">Копировать</button>
+          </div>
+          <div class="conclusion" id="conclusionBox">
+            <p class="muted">Загрузите снимок и расставьте точки — здесь появится автоматическое заключение по нормам Ricketts.</p>
+          </div>
+        </section>
+
+        <section class="panel-section disclaimer">
+          <p><strong>Важно:</strong> это демонстрационный помощник для личного использования. Он не является медицинским изделием, а его заключение — не диагноз. Проверяйте расчёты и решения врача-ортодонта.</p>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <script src="landmarks.js"></script>
+  <script src="measurements.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
